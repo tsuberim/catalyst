@@ -1,0 +1,2 @@
+# SEC filing HTML → markdown (ingest/sec/markdown.ts subprocess)
+sec2md>=0.1.23
