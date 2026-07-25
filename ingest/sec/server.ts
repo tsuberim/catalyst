@@ -11,6 +11,8 @@ import {
   listSubmissionFiles,
   prepareDocumentContent,
 } from './document.ts'
+import { getFilingChunkFacts } from './chunk-facts.ts'
+import { getFilingMarkdownChunks } from './markdown-chunks.ts'
 import { convertFilingToMarkdown } from './markdown.ts'
 import {
   getCompany,
@@ -224,6 +226,60 @@ app.get('/api/filings/:accession/files', async (c) => {
       primary_document: filing.primary_document,
       files,
     })
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : String(err) },
+      400,
+    )
+  }
+})
+
+app.get('/api/filings/:accession/chunks/facts', async (c) => {
+  const accession = c.req.param('accession')
+  const filing = getFiling(accession)
+  if (!filing?.primary_document) {
+    return c.json({ error: 'Filing or primary document not found' }, 404)
+  }
+  const requested = c.req.query('file')?.trim()
+  const filename = requested || filing.primary_document
+  if (!isSafeSubmissionFilename(filename)) {
+    return c.json({ error: 'Invalid file name' }, 400)
+  }
+  try {
+    const wait = c.req.query('wait') !== '0'
+    const result = await getFilingChunkFacts(
+      filing.cik,
+      filing.accession_number,
+      filename,
+      { wait },
+    )
+    return c.json(result)
+  } catch (err) {
+    return c.json(
+      { error: err instanceof Error ? err.message : String(err) },
+      400,
+    )
+  }
+})
+
+app.get('/api/filings/:accession/chunks', async (c) => {
+  const accession = c.req.param('accession')
+  const filing = getFiling(accession)
+  if (!filing?.primary_document) {
+    return c.json({ error: 'Filing or primary document not found' }, 404)
+  }
+  const requested = c.req.query('file')?.trim()
+  const filename = requested || filing.primary_document
+  if (!isSafeSubmissionFilename(filename)) {
+    return c.json({ error: 'Invalid file name' }, 400)
+  }
+  try {
+    const result = await getFilingMarkdownChunks(
+      filing.cik,
+      filing.accession_number,
+      filename,
+    )
+    return c.json(result)
   } catch (err) {
     return c.json(
       { error: err instanceof Error ? err.message : String(err) },

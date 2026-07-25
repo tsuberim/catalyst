@@ -11,14 +11,20 @@ import {
 import { FileText, AlertCircle, FileSearch, Newspaper } from 'lucide-react'
 import { api } from '@/lib/api'
 import { mockReportBody } from '@/lib/mock-data'
-import { clearHighlights, highlightMatches, setActiveHighlight } from '@/lib/report-highlight'
+import {
+  clearHighlights,
+  firstMatchIndexInScope,
+  highlightMatches,
+  highlightQuote,
+  setActiveHighlight,
+} from '@/lib/report-highlight'
 import {
   clearXbrlHighlights,
   highlightConcept,
   type LinkedConcept,
 } from '@/lib/xbrl-locate'
 import { looksLikeHtml, resolveDocumentKind } from '@/lib/document-kind'
-import type { Company, DocumentKind, Filing, FilingDocumentResponse, FilingMarkdownResponse, NewsResponse, TranscriptResponse } from '@/lib/types'
+import type { Company, DocumentKind, Filing, FilingChunkFactsResponse, FilingDocumentResponse, FilingMarkdownChunksResponse, FilingMarkdownResponse, NewsResponse, TranscriptResponse, ChunkFactsEntry } from '@/lib/types'
 import type { ReportDocView } from '@/lib/url-state'
 import { cn } from '@/lib/utils'
 import { PaneEmptyState } from '@/components/pane-empty-state'
@@ -26,6 +32,7 @@ import { PaneLoading } from '@/components/pane-loading'
 import { PaneHeader } from '@/components/pane-header'
 import { ReportSearch, type ReportSearchHandle } from '@/components/report-search'
 import { ReportMarkdownView } from '@/components/report-markdown-view'
+import { ReportFactsView } from '@/components/report-facts-view'
 import { JsonTreeView } from '@/components/json-tree-view'
 import { XmlTreeView } from '@/components/xml-tree-view'
 
@@ -50,6 +57,10 @@ type ReportPaneProps = {
   newsError?: string | null
   docView?: ReportDocView
   onDocViewChange?: (view: ReportDocView) => void
+  scrollChunk?: number | null
+  onScrollChunkChange?: (chunk: number | null) => void
+  scrollHighlight?: string | null
+  onScrollHighlightChange?: (quote: string | null) => void
 }
 
 export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function ReportPane(
@@ -69,6 +80,10 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
     newsError = null,
     docView = 'document',
     onDocViewChange,
+    scrollChunk = null,
+    onScrollChunkChange,
+    scrollHighlight = null,
+    onScrollHighlightChange,
   },
   ref,
 ) {
@@ -76,6 +91,7 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
   const searchRef = useRef<ReportSearchHandle>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   const articleRef = useRef<HTMLElement>(null)
+  const markdownArticleRef = useRef<HTMLElement>(null)
   const originalHtmlRef = useRef('')
 
   const [docKind, setDocKind] = useState<DocumentKind>('html')
@@ -89,9 +105,26 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
   const [activeIndex, setActiveIndex] = useState(-1)
   const [linkMessage, setLinkMessage] = useState<string | null>(null)
   const [linkMatchCount, setLinkMatchCount] = useState(0)
+  const [quoteMessage, setQuoteMessage] = useState<string | null>(null)
   const [markdown, setMarkdown] = useState<string | null>(null)
   const [markdownLoading, setMarkdownLoading] = useState(false)
   const [markdownError, setMarkdownError] = useState<string | null>(null)
+  const [markdownChunks, setMarkdownChunks] = useState<FilingMarkdownChunksResponse['chunks'] | null>(
+    null,
+  )
+  const [showChunks, setShowChunks] = useState(true)
+  const [showFacts, setShowFacts] = useState(false)
+  const [chunkFacts, setChunkFacts] = useState<FilingChunkFactsResponse['chunks'] | null>(null)
+  const [factsLoading, setFactsLoading] = useState(false)
+  const [factsExtracting, setFactsExtracting] = useState(false)
+  const [factsProgress, setFactsProgress] = useState<{ completed: number; total: number } | null>(
+    null,
+  )
+  const [factsStats, setFactsStats] = useState<FilingChunkFactsResponse['stats'] | null>(null)
+  const [factsModel, setFactsModel] = useState<string | null>(null)
+  const [factsError, setFactsError] = useState<string | null>(null)
+  const lastScrolledRef = useRef<string | null>(null)
+  const factsScrollTopRef = useRef(0)
 
   useImperativeHandle(ref, () => ({
     focusPanel: () => sectionRef.current?.focus({ preventScroll: true }),
@@ -111,7 +144,17 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
     setFindOpen(false)
     setMarkdown(null)
     setMarkdownError(null)
-  }, [filing?.accession, selectedFile])
+    setMarkdownChunks(null)
+    setChunkFacts(null)
+    setFactsError(null)
+    setFactsExtracting(false)
+    setFactsProgress(null)
+    setFactsStats(null)
+    setFactsModel(null)
+    setShowFacts(false)
+    lastScrolledRef.current = null
+    onScrollHighlightChange?.(null)
+  }, [filing?.accession, selectedFile, onScrollHighlightChange])
 
   const documentName = selectedFile ?? filing?.primary_document ?? null
   const isXmlDoc = docKind === 'xml'
@@ -119,41 +162,64 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
   const isJsonDoc = isPlainTextDoc && Boolean(documentName?.toLowerCase().endsWith('.json'))
   const isPlainTextOnlyDoc = isPlainTextDoc && !isJsonDoc
   const usesArticle = Boolean(html) && !isXmlDoc && !isPlainTextDoc
+  const usesMarkdownSearch =
+    docView === 'markdown' && !markdownLoading && markdown != null && markdown.length > 0
 
   useEffect(() => {
-    if (docView !== 'markdown' || !filing || !documentName || usingMock) {
+    if ((docView !== 'markdown' && docView !== 'facts') || !filing || !documentName || usingMock) {
       setMarkdown(null)
       setMarkdownError(null)
       setMarkdownLoading(false)
+      setMarkdownChunks(null)
       return
     }
 
     let cancelled = false
-    setMarkdownLoading(true)
-    setMarkdownError(null)
-    setMarkdown(null)
-
     const fileParam =
       documentName !== filing.primary_document
         ? `?file=${encodeURIComponent(documentName)}`
         : ''
 
-    api<FilingMarkdownResponse>(
-      `/api/filings/${encodeURIComponent(filing.accession)}/markdown${fileParam}`,
-    )
-      .then((result) => {
-        if (!cancelled) {
-          setMarkdown(result.markdown.trim() ? result.markdown : '')
-        }
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          setMarkdownError(err instanceof Error ? err.message : String(err))
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setMarkdownLoading(false)
-      })
+    if (docView === 'markdown') {
+      setMarkdownLoading(true)
+      setMarkdownError(null)
+      setMarkdown(null)
+      setMarkdownChunks(null)
+
+      Promise.all([
+        api<FilingMarkdownResponse>(
+          `/api/filings/${encodeURIComponent(filing.accession)}/markdown${fileParam}`,
+        ),
+        api<FilingMarkdownChunksResponse>(
+          `/api/filings/${encodeURIComponent(filing.accession)}/chunks${fileParam}`,
+        ),
+      ])
+        .then(([result, chunkResult]) => {
+          if (!cancelled) {
+            setMarkdown(result.markdown.trim() ? result.markdown : '')
+            setMarkdownChunks(chunkResult.chunks)
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setMarkdownError(err instanceof Error ? err.message : String(err))
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setMarkdownLoading(false)
+        })
+    } else {
+      setMarkdownChunks(null)
+      api<FilingMarkdownChunksResponse>(
+        `/api/filings/${encodeURIComponent(filing.accession)}/chunks${fileParam}`,
+      )
+        .then((chunkResult) => {
+          if (!cancelled) setMarkdownChunks(chunkResult.chunks)
+        })
+        .catch(() => {
+          if (!cancelled) setMarkdownChunks(null)
+        })
+    }
 
     return () => {
       cancelled = true
@@ -161,8 +227,160 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
   }, [docView, filing?.accession, documentName, usingMock])
 
   useEffect(() => {
+    const wantFacts = docView === 'facts' || (docView === 'markdown' && showFacts)
+    if (!wantFacts || !filing || !documentName || usingMock) {
+      return
+    }
+
+    let cancelled = false
+    let pollTimer: number | undefined
+
+    const fileQuery =
+      documentName !== filing.primary_document
+        ? `file=${encodeURIComponent(documentName)}`
+        : ''
+    const queryPrefix = fileQuery ? `?${fileQuery}&` : '?'
+    const factsPath = `/api/filings/${encodeURIComponent(filing.accession)}/chunks/facts`
+
+    const applyResult = (result: FilingChunkFactsResponse) => {
+      if (!result.configured || result.error) {
+        setFactsError(
+          result.error ??
+            'Start Ollama: ollama serve && ollama pull llama3.2:3b',
+        )
+        setChunkFacts(null)
+        setFactsExtracting(false)
+        setFactsProgress(null)
+        return
+      }
+      setFactsError(null)
+      setChunkFacts((prev) => mergeChunkFacts(prev, result.chunks))
+      setFactsExtracting(Boolean(result.extracting))
+      setFactsProgress(result.progress ?? null)
+      setFactsStats(result.stats ?? null)
+      setFactsModel(result.model ?? null)
+    }
+
+    const schedulePoll = () => {
+      pollTimer = window.setTimeout(() => {
+        void loadFacts(false)
+      }, 1500)
+    }
+
+    const loadFacts = async (initial: boolean) => {
+      if (initial) {
+        setFactsLoading(true)
+        setFactsError(null)
+      }
+
+      try {
+        const result = await api<FilingChunkFactsResponse>(
+          `${factsPath}${queryPrefix}wait=0`,
+        )
+        if (cancelled) return
+        applyResult(result)
+        if (result.extracting) {
+          schedulePoll()
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setFactsError(err instanceof Error ? err.message : String(err))
+          setFactsExtracting(false)
+          setFactsProgress(null)
+        }
+      } finally {
+        if (!cancelled && initial) setFactsLoading(false)
+      }
+    }
+
+    void loadFacts(true)
+
+    return () => {
+      cancelled = true
+      if (pollTimer != null) window.clearTimeout(pollTimer)
+    }
+  }, [showFacts, docView, filing?.accession, documentName, usingMock])
+
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current
+    if (!container || docView !== 'facts') return
+    container.scrollTop = factsScrollTopRef.current
+  }, [chunkFacts, docView])
+
+  useEffect(() => {
+    const container = scrollContainerRef.current
+    if (!container || docView !== 'facts') return
+    const saveScroll = () => {
+      factsScrollTopRef.current = container.scrollTop
+    }
+    container.addEventListener('scroll', saveScroll, { passive: true })
+    return () => container.removeEventListener('scroll', saveScroll)
+  }, [docView])
+
+  const handleViewChunk = useCallback(
+    (chunkNumber: number) => {
+      setShowChunks(true)
+      lastScrolledRef.current = null
+      onScrollHighlightChange?.(null)
+      onScrollChunkChange?.(chunkNumber)
+      onDocViewChange?.('markdown')
+    },
+    [onDocViewChange, onScrollChunkChange, onScrollHighlightChange],
+  )
+
+  const handleViewFact = useCallback(
+    (chunkNumber: number, quote: string) => {
+      setSearchQuery('')
+      setFindOpen(false)
+      setQuoteMessage(null)
+      onScrollChunkChange?.(chunkNumber)
+      onScrollHighlightChange?.(quote)
+      onDocViewChange?.('markdown')
+    },
+    [onDocViewChange, onScrollChunkChange, onScrollHighlightChange],
+  )
+
+  useEffect(() => {
+    if (
+      docView !== 'markdown' ||
+      scrollChunk == null ||
+      markdownLoading ||
+      markdown == null ||
+      !documentName
+    ) {
+      return
+    }
+
+    const key = `${filing?.accession ?? ''}:${documentName}:${scrollChunk}`
+    if (lastScrolledRef.current === key) return
+
+    const timer = window.setTimeout(() => {
+      const container = scrollContainerRef.current
+      if (!container) return
+      const target = container.querySelector<HTMLElement>(`#chunk-${scrollChunk}`)
+      if (!target) return
+      lastScrolledRef.current = key
+      const top =
+        target.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop -
+        24
+      container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
+    }, 50)
+
+    return () => window.clearTimeout(timer)
+  }, [
+    docView,
+    scrollChunk,
+    markdownLoading,
+    markdown,
+    filing?.accession,
+    documentName,
+  ])
+
+  useEffect(() => {
     const docLoaded = !loading && !error && (html != null || text != null)
-    if ((!docLoaded || usingMock) && docView === 'markdown') {
+    if ((!docLoaded || usingMock) && (docView === 'markdown' || docView === 'facts')) {
       onDocViewChange?.('document')
     }
   }, [loading, error, html, text, usingMock, docView, onDocViewChange])
@@ -243,20 +461,25 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
 
   useLayoutEffect(() => {
     const article = articleRef.current
-    if (!article || !html || !usesArticle) return
+    if (!article || !html || !usesArticle || docView !== 'document') return
 
-    const trimmed = searchQuery.trim()
+    const quote = scrollHighlight?.trim()
+    const trimmed = quote || searchQuery.trim()
     if (!trimmed) {
       clearHighlights(article)
       setMatchCount(0)
       setActiveIndex(-1)
+      if (!quote) setQuoteMessage(null)
       return
     }
 
-    const matches = highlightMatches(article, trimmed)
+    const matches = quote ? highlightQuote(article, trimmed) : highlightMatches(article, trimmed)
+    if (quote) {
+      setQuoteMessage(matches.length === 0 ? 'Quote not found in document' : null)
+    }
     setMatchCount(matches.length)
     setActiveIndex(matches.length > 0 ? 0 : -1)
-  }, [searchQuery, html, usesArticle])
+  }, [searchQuery, scrollHighlight, html, usesArticle, docView])
 
   useEffect(() => {
     const article = articleRef.current
@@ -288,10 +511,50 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
   }, [usesArticle, html, filing?.accession, onSelectFile])
 
   useLayoutEffect(() => {
-    const article = articleRef.current
-    if (!article || activeIndex < 0 || !usesArticle) return
+    const article = markdownArticleRef.current
+    if (!article || !usesMarkdownSearch) return
+
+    const quote = scrollHighlight?.trim()
+    const trimmed = quote || searchQuery.trim()
+    if (!trimmed) {
+      clearHighlights(article)
+      setMatchCount(0)
+      setActiveIndex(-1)
+      if (!quote) setQuoteMessage(null)
+      return
+    }
+
+    const matches = quote ? highlightQuote(article, trimmed) : highlightMatches(article, trimmed)
+    if (quote) {
+      setQuoteMessage(matches.length === 0 ? 'Quote not found in source' : null)
+    }
+    setMatchCount(matches.length)
+    const scope =
+      scrollChunk != null ? article.querySelector<HTMLElement>(`#chunk-${scrollChunk}`) : null
+    const idx = firstMatchIndexInScope(matches, scope)
+    setActiveIndex(idx >= 0 ? idx : matches.length > 0 ? 0 : -1)
+  }, [
+    searchQuery,
+    scrollHighlight,
+    scrollChunk,
+    usesMarkdownSearch,
+    markdown,
+    showChunks,
+    showFacts,
+    chunkFacts,
+  ])
+
+  useLayoutEffect(() => {
+    const article = markdownArticleRef.current
+    if (!article || activeIndex < 0 || !usesMarkdownSearch) return
     setActiveHighlight(article, activeIndex)
-  }, [activeIndex, matchCount, usesArticle])
+  }, [activeIndex, matchCount, usesMarkdownSearch])
+
+  useLayoutEffect(() => {
+    const article = articleRef.current
+    if (!article || activeIndex < 0 || !usesArticle || docView !== 'document') return
+    setActiveHighlight(article, activeIndex)
+  }, [activeIndex, matchCount, usesArticle, docView])
 
   useLayoutEffect(() => {
     const article = articleRef.current
@@ -512,6 +775,11 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
           ) : null}
         </div>
       ) : null}
+      {quoteMessage ? (
+        <div className="flex h-7 shrink-0 items-center border-b border-border/40 px-3 font-mono text-[11px] text-destructive">
+          {quoteMessage}
+        </div>
+      ) : null}
       {showDocTabs ? (
         <div className="flex h-7 shrink-0 items-center gap-1 border-b border-border/40 px-3">
           <DocTabButton
@@ -526,26 +794,67 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
           >
             Markdown
           </DocTabButton>
+          <DocTabButton
+            active={docView === 'facts'}
+            onClick={() => onDocViewChange?.('facts')}
+          >
+            Facts
+          </DocTabButton>
+          {docView === 'markdown' && markdownChunks != null && markdownChunks.length > 0 ? (
+            <>
+              <button
+                type="button"
+                className={cn('pane-tab ml-auto', showFacts && 'pane-tab-active')}
+                onClick={() => setShowFacts((value) => !value)}
+                aria-pressed={showFacts}
+                disabled={factsLoading && !chunkFacts}
+              >
+                {factsExtracting && factsProgress
+                  ? `${factsProgress.completed} / ${factsProgress.total}`
+                  : factsLoading
+                    ? 'Extracting…'
+                    : showFacts
+                      ? 'Hide facts'
+                      : 'Show facts'}
+              </button>
+              <button
+                type="button"
+                className={cn('pane-tab', showChunks && 'pane-tab-active')}
+                onClick={() => setShowChunks((value) => !value)}
+                aria-pressed={showChunks}
+              >
+                {showChunks ? 'Hide chunks' : 'Show chunks'}
+              </button>
+            </>
+          ) : null}
         </div>
       ) : null}
       {findOpen ? (
         <ReportSearch
           ref={searchRef}
           query={searchQuery}
-          onQueryChange={setSearchQuery}
+          onQueryChange={(value) => {
+            if (value.trim()) onScrollHighlightChange?.(null)
+            setSearchQuery(value)
+          }}
           matchCount={matchCount}
           activeIndex={activeIndex}
           onPrev={goPrev}
           onNext={goNext}
           onClear={clearSearch}
-          disabled={!docReady || docView === 'markdown'}
+          disabled={
+            docView === 'facts' ||
+            (docView === 'markdown'
+              ? markdownLoading || markdown == null
+              : !docReady)
+          }
         />
       ) : null}
       <div
         ref={scrollContainerRef}
         className={cn(
           'report-doc min-h-0 flex-1 overflow-auto',
-          docView === 'markdown' && 'report-doc-markdown',
+          (docView === 'markdown' || docView === 'facts') && 'report-doc-markdown',
         )}
       >
         {loading ? (
@@ -556,6 +865,19 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
             title="Could not load document"
             hint={error}
             className="report-doc-status min-h-[12rem]"
+          />
+        ) : docView === 'facts' ? (
+          <ReportFactsView
+            chunks={markdownChunks}
+            chunkFacts={chunkFacts}
+            loading={factsLoading && !chunkFacts}
+            extracting={factsExtracting}
+            progress={factsProgress}
+            stats={factsStats}
+            model={factsModel}
+            error={factsError}
+            onViewChunk={handleViewChunk}
+            onViewFact={handleViewFact}
           />
         ) : docView === 'markdown' ? (
           markdownLoading ? (
@@ -568,7 +890,22 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
               className="report-doc-status min-h-[12rem]"
             />
           ) : markdown != null && markdown.length > 0 ? (
-            <ReportMarkdownView markdown={markdown} />
+            <>
+              {factsError && showFacts ? (
+                <div className="chunk-facts-banner px-4 py-2 font-mono text-[11px] text-muted-foreground">
+                  {factsError}
+                </div>
+              ) : null}
+              <ReportMarkdownView
+                ref={markdownArticleRef}
+                markdown={markdown}
+                chunks={markdownChunks}
+                showChunks={showChunks}
+                chunkFacts={chunkFacts}
+                showFacts={showFacts && !factsError && (Boolean(chunkFacts) || factsExtracting)}
+                onViewFact={handleViewFact}
+              />
+            </>
           ) : (
             <PaneEmptyState
               icon={FileText}
@@ -609,6 +946,30 @@ export const ReportPane = forwardRef<ReportPaneHandle, ReportPaneProps>(function
     </section>
   )
 })
+
+function mergeChunkFacts(
+  prev: ChunkFactsEntry[] | null,
+  next: ChunkFactsEntry[],
+): ChunkFactsEntry[] {
+  if (!prev || prev.length === 0) return next
+  const prevByIndex = new Map(prev.map((entry) => [entry.index, entry]))
+  return next.map((entry) => {
+    const old = prevByIndex.get(entry.index)
+    if (
+      old &&
+      old.facts.length === entry.facts.length &&
+      old.error === entry.error &&
+      old.textHash === entry.textHash &&
+      old.facts.every(
+        (fact, i) =>
+          fact.statement === entry.facts[i]?.statement && fact.quote === entry.facts[i]?.quote,
+      )
+    ) {
+      return old
+    }
+    return entry
+  })
+}
 
 function DocTabButton({
   active,

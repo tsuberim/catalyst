@@ -44,7 +44,23 @@ Raw JSON cached at `data/sec/raw/{cik}/submissions.json` and `companyfacts.json`
 
 Optional: set `SEC_USER_AGENT` to a descriptive string with a real contact email (SEC fair-access). Default: `Catalyst Research research@catalyst.local`. Rate limit ~120ms between requests.
 
-API (via `dev:api`): `/api/health`, `GET /api/tickers/search`, `POST /api/companies/:ticker/sync`, `GET /api/companies/:id`, `GET /api/companies/:id/filings`, `GET /api/companies/:id/events`, `GET /api/companies/:id/concepts?accession=…`, `GET /api/companies/:id/facts?accession=…&concept=…`, `GET /api/filings/:accession/document`.
+API (via `dev:api`): `/api/health`, `GET /api/tickers/search`, `POST /api/companies/:ticker/sync`, `GET /api/companies/:id`, `GET /api/companies/:id/filings`, `GET /api/companies/:id/events`, `GET /api/companies/:id/concepts?accession=…`, `GET /api/companies/:id/facts?accession=…&concept=…`, `GET /api/filings/:accession/document`, `GET /api/filings/:accession/chunks/facts`.
+
+## Chunk fact extraction (Markdown tab)
+
+The **Show facts** toggle on a filing’s Markdown view extracts numbers and hard facts per chunk via local [Ollama](https://ollama.com). Results are cached under `data/sec/filings/…/*.chunks.facts.v1.json`.
+
+```bash
+ollama serve                    # if not already running
+ollama pull llama3.2:3b         # default model (small, fast structured JSON)
+
+# optional overrides
+export OLLAMA_BASE_URL=http://localhost:11434
+export FACT_EXTRACT_MODEL=llama3.2:3b   # or qwen2.5:3b, phi3:mini
+export FACT_EXTRACT_CONCURRENCY=8       # parallel Ollama calls per filing (default 8, max 32)
+```
+
+No API key required. If Ollama is not running or the model is missing, the UI shows setup instructions.
 
 ## Finnhub news (Events timeline)
 

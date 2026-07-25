@@ -1122,6 +1122,7 @@ body.is-resizing-vertical {
 
 /* Highlights must not change inline box metrics — background only */
 .report-prose mark.report-highlight,
+.report-markdown mark.report-highlight,
 .report-tree-view mark.report-highlight {
   display: inline;
   margin: 0;
@@ -1140,6 +1141,7 @@ body.is-resizing-vertical {
 }
 
 .report-prose mark.report-highlight-active,
+.report-markdown mark.report-highlight-active,
 .report-tree-view mark.report-highlight-active {
   background-color: #c9a227 !important;
   color: #0b1018 !important;
@@ -1457,4 +1459,335 @@ body.is-resizing-vertical {
 
 .report-markdown img {
   @apply h-auto max-w-full;
+}
+
+.report-markdown-chunked .report-markdown-chunk + .report-markdown-chunk {
+  margin-top: 0;
+}
+
+.chunk-divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 1.25rem 0 1rem;
+  color: color-mix(in srgb, var(--tape) 35%, var(--muted-foreground));
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  user-select: none;
+}
+
+.chunk-divider::before,
+.chunk-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--tape) 22%, var(--border)) 20%,
+    color-mix(in srgb, var(--tape) 22%, var(--border)) 80%,
+    transparent
+  );
+}
+
+.chunk-divider-label::before,
+.chunk-divider-label::after {
+  content: '—';
+  margin: 0 0.35rem;
+  opacity: 0.55;
+}
+
+.chunk-facts-banner {
+  border-bottom: 1px solid color-mix(in srgb, var(--tape) 12%, var(--border));
+  color: color-mix(in srgb, var(--tape) 45%, var(--muted-foreground));
+}
+
+.chunk-facts {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.65rem;
+  list-style: none;
+  border-left: 2px solid color-mix(in srgb, var(--tape) 28%, var(--border));
+  background: color-mix(in srgb, var(--tape) 4%, transparent);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.chunk-facts-item {
+  padding: 0.15rem 0;
+}
+
+.chunk-facts-item + .chunk-facts-item {
+  margin-top: 0.35rem;
+}
+
+.chunk-facts-link {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chunk-facts-link:hover .chunk-facts-statement,
+.chunk-facts-link:focus-visible .chunk-facts-statement {
+  color: var(--tape);
+}
+
+.chunk-facts-link:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--tape) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.chunk-facts-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.chunk-facts-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+}
+
+.chunk-facts-statement {
+  color: color-mix(in srgb, var(--tape) 55%, var(--foreground));
+}
+
+.chunk-facts-statement::before {
+  content: '·';
+  margin-right: 0.4rem;
+  color: color-mix(in srgb, var(--tape) 35%, var(--muted-foreground));
+}
+
+.chunk-facts-meta {
+  color: color-mix(in srgb, var(--tape) 40%, var(--muted-foreground));
+  font-size: 10px;
+}
+
+.chunk-facts-quote {
+  margin: 0;
+  padding: 0.15rem 0 0.15rem 0.55rem;
+  border-left: 1px solid color-mix(in srgb, var(--tape) 18%, var(--border));
+  color: color-mix(in srgb, var(--tape) 35%, var(--muted-foreground));
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.4;
+  font-style: normal;
+}
+
+.report-facts-chunk + .report-facts-chunk {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid color-mix(in srgb, var(--tape) 12%, var(--border));
+}
+
+.report-facts-chunk-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
+  align-items: baseline;
+  margin-bottom: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.report-facts-chunk-num {
+  color: color-mix(in srgb, var(--tape) 45%, var(--muted-foreground));
+}
+
+.report-facts-chunk-link {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  color: color-mix(in srgb, var(--tape) 70%, var(--foreground));
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--tape) 35%, transparent);
+  text-underline-offset: 2px;
+}
+
+.report-facts-chunk-link:hover {
+  color: var(--tape);
+}
+
+.report-facts-chunk-goto {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tape) 55%, var(--muted-foreground));
+  cursor: pointer;
+}
+
+.report-facts-chunk-goto:hover {
+  color: var(--tape);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.report-facts-chunk-path {
+  color: color-mix(in srgb, var(--tape) 30%, var(--muted-foreground));
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 11px;
+}
+
+.report-facts-chunk-error {
+  margin: 0;
+  padding-left: 0.65rem;
+  border-left: 2px solid color-mix(in srgb, var(--destructive) 35%, var(--border));
+}
+
+.report-facts-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.report-facts-json-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid color-mix(in srgb, var(--tape) 18%, var(--border));
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--tape) 6%, transparent);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tape) 65%, var(--muted-foreground));
+  cursor: pointer;
+}
+
+.report-facts-json-copy:hover {
+  background: color-mix(in srgb, var(--tape) 12%, transparent);
+  color: var(--tape);
+}
+
+.report-facts-json-panel {
+  margin: 0.75rem 1rem 1.25rem;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  border: 1px solid color-mix(in srgb, var(--tape) 14%, var(--border));
+  background: color-mix(in srgb, var(--background) 88%, var(--accent));
+  padding: 0.75rem 1rem;
+}
+
+.report-facts-json-panel .report-tree-view {
+  color: var(--foreground);
+}
+
+.report-facts-json-panel .report-tree-tool {
+  border-color: color-mix(in srgb, var(--tape) 18%, var(--border));
+  color: color-mix(in srgb, var(--tape) 45%, var(--muted-foreground));
+}
+
+.report-facts-json-panel .report-tree-tool:hover {
+  background: color-mix(in srgb, var(--tape) 10%, transparent);
+  color: var(--tape);
+}
+
+.report-facts-json-panel .report-tree-toggle {
+  color: color-mix(in srgb, var(--tape) 35%, var(--muted-foreground));
+}
+
+.report-facts-json-panel .report-tree-toggle:hover {
+  background: color-mix(in srgb, var(--tape) 10%, transparent);
+  color: var(--tape);
+}
+
+.report-facts-json-panel .report-json-key {
+  color: color-mix(in srgb, var(--tape) 55%, #c4b5fd);
+}
+
+.report-facts-json-panel .report-json-string {
+  color: color-mix(in srgb, var(--cold) 70%, #6ee7b7);
+}
+
+.report-facts-json-panel .report-json-number {
+  color: color-mix(in srgb, var(--tape) 45%, #fcd34d);
+}
+
+.report-facts-json-panel .report-json-bool {
+  color: color-mix(in srgb, var(--cold) 60%, #93c5fd);
+}
+
+.report-facts-json-panel .report-json-null {
+  color: var(--muted-foreground);
+}
+
+.report-facts-content {
+  min-height: 0;
+}
+
+.report-facts-json-list {
+  padding: 0.5rem 0 1rem;
+}
+
+.report-facts-json-item + .report-facts-json-item {
+  border-top: 1px solid color-mix(in srgb, var(--tape) 10%, var(--border));
+}
+
+.report-facts-json-item-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
+  width: 100%;
+  padding: 0.55rem 1rem;
+  border: none;
+  background: none;
+  text-align: left;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--foreground);
+  cursor: pointer;
+}
+
+.report-facts-json-item-head:hover {
+  background: color-mix(in srgb, var(--tape) 6%, transparent);
+}
+
+.report-facts-json-item-chunk {
+  flex-shrink: 0;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--tape) 55%, var(--muted-foreground));
+}
+
+.report-facts-json-item-statement {
+  flex: 1 1 12rem;
+  min-width: 0;
+  color: var(--foreground);
+}
+
+.report-facts-json-item-path {
+  flex-basis: 100%;
+  padding-left: 1.15rem;
+  font-size: 10px;
+  color: color-mix(in srgb, var(--tape) 30%, var(--muted-foreground));
+}
+
+.report-facts-json-item .report-facts-json-panel {
+  margin: 0 1rem 0.75rem;
 }

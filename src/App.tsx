@@ -107,6 +107,12 @@ export default function App() {
   const [reportDocView, setReportDocView] = useState<ReportDocView>(
     () => initialUrl.docView ?? 'document',
   )
+  const [reportScrollChunk, setReportScrollChunk] = useState<number | null>(
+    () => initialUrl.chunk ?? null,
+  )
+  const [reportScrollHighlight, setReportScrollHighlight] = useState<string | null>(
+    () => initialUrl.highlight ?? null,
+  )
 
   const tickerSearchRef = useRef<HTMLInputElement>(null)
   const filingsPaneRef = useRef<LeftSidebarPaneHandle>(null)
@@ -481,6 +487,8 @@ export default function App() {
     setActiveDocumentFile(null)
     setLinkedConcept(null)
     setReportDocView('document')
+    setReportScrollChunk(null)
+    setReportScrollHighlight(null)
   }, [activeFiling])
 
   const appUrlState = useMemo((): AppUrlState => {
@@ -504,6 +512,8 @@ export default function App() {
       news: activeNewsId ?? undefined,
       focus: modelFullscreen || undefined,
       docView: reportDocView !== 'document' ? reportDocView : undefined,
+      chunk: reportScrollChunk ?? undefined,
+      highlight: reportScrollHighlight ?? undefined,
     }
   }, [
     company,
@@ -523,6 +533,8 @@ export default function App() {
     activeNewsId,
     modelFullscreen,
     reportDocView,
+    reportScrollChunk,
+    reportScrollHighlight,
   ])
 
   useEffect(() => {
@@ -630,7 +642,15 @@ export default function App() {
         focus: url.focus,
         docView: url.docView,
       })
-      if (url.docView) setReportDocView(url.docView)
+      if (url.highlight) {
+        setReportScrollHighlight(url.highlight)
+        setReportDocView('document')
+        setReportScrollChunk(null)
+      } else {
+        setReportScrollHighlight(null)
+        if (url.docView) setReportDocView(url.docView)
+        setReportScrollChunk(url.chunk ?? null)
+      }
       setModelFullscreen(url.focus ?? false)
       if (url.focus) {
         setSidebarTab('model')
@@ -809,6 +829,10 @@ export default function App() {
             onSelectFile={setActiveDocumentFile}
             docView={reportDocView}
             onDocViewChange={setReportDocView}
+            scrollChunk={reportScrollChunk}
+            onScrollChunkChange={setReportScrollChunk}
+            scrollHighlight={reportScrollHighlight}
+            onScrollHighlightChange={setReportScrollHighlight}
             transcript={transcriptView}
             transcriptLoading={transcriptLoading}
             transcriptError={transcriptError}

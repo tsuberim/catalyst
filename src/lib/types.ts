@@ -80,6 +80,70 @@ export type FilingMarkdownResponse = {
   cached: boolean
 }
 
+export type MarkdownChunk = {
+  index: number
+  startLine: number
+  endLine: number
+  headerPath: string[]
+  text: string
+  embedText: string
+}
+
+export type FilingMarkdownChunksResponse = {
+  accession: string
+  filename: string
+  kind: DocumentKind
+  chunks: MarkdownChunk[]
+  cached: boolean
+}
+
+export type ExtractedFact =
+  | {
+      kind: 'number'
+      statement: string
+      value: number
+      unit: string
+      period?: string
+      quote: string
+    }
+  | {
+      kind: 'text'
+      statement: string
+      quote: string
+    }
+
+export type ChunkFactsEntry = {
+  index: number
+  textHash?: string
+  facts: ExtractedFact[]
+  error?: string
+}
+
+export type FactExtractionStats = {
+  extracted: number
+  rejectedQuote: number
+  rejectedInvalid: number
+  rejectedPeriod: number
+  rejectedProcedural: number
+  rejectedVerbatim: number
+  rejectedInference: number
+  llmEmpty: number
+  skippedVague: number
+}
+
+export type FilingChunkFactsResponse = {
+  accession: string
+  filename: string
+  model: string
+  configured: boolean
+  chunks: ChunkFactsEntry[]
+  cached: boolean
+  extracting?: boolean
+  progress?: { completed: number; total: number }
+  stats?: FactExtractionStats
+  error?: string
+}
+
 export type Concept = {
   taxonomy: string
   concept: string

@@ -2,7 +2,7 @@ import { DEFAULT_FORM_FILTERS } from '@/lib/mock-data'
 
 export type SidebarTab = 'files' | 'xbrl' | 'model'
 export type LeftPaneTab = 'filings' | 'news' | 'market' | 'macro'
-export type ReportDocView = 'document' | 'markdown'
+export type ReportDocView = 'document' | 'markdown' | 'facts'
 
 export type LinkedConcept = {
   taxonomy: string
@@ -38,8 +38,12 @@ export type AppUrlState = {
   news?: number
   /** Model editor focus (fullscreen) mode */
   focus?: boolean
-  /** Center report pane view (document vs markdown) */
+  /** Center report pane view (document, markdown, or facts) */
   docView?: ReportDocView
+  /** Markdown chunk to scroll to (1-based display number) */
+  chunk?: number
+  /** Quote substring to highlight in document */
+  highlight?: string
 }
 
 const DEFAULT_COMPANY_COLLAPSED = true
@@ -154,7 +158,18 @@ export function parseAppUrl(
   if (focus !== undefined) state.focus = focus
 
   const docView = params.get('docView')
-  if (docView === 'document' || docView === 'markdown') state.docView = docView
+  if (docView === 'document' || docView === 'markdown' || docView === 'facts') {
+    state.docView = docView
+  }
+
+  const chunk = params.get('chunk')
+  if (chunk) {
+    const n = Number(chunk)
+    if (Number.isFinite(n) && n >= 1) state.chunk = Math.floor(n)
+  }
+
+  const highlight = params.get('highlight')
+  if (highlight) state.highlight = highlight
 
   return state
 }
@@ -196,6 +211,8 @@ export function buildAppSearch(state: AppUrlState): string {
   if (state.docView && state.docView !== DEFAULT_DOC_VIEW) {
     params.set('docView', state.docView)
   }
+  if (state.chunk != null) params.set('chunk', String(state.chunk))
+  if (state.highlight) params.set('highlight', state.highlight)
 
   const search = params.toString()
   return search ? `?${search}` : ''
